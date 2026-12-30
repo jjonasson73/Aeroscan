@@ -1108,6 +1108,55 @@ att en visare ritade `scan_head_shell.stl` på just det sättet.
 ut att vara vid yaw — är bilden ett ögonblick ur svängningen, inte ett medelvärde. Två
 körningar av samma fall kan då visa olika bilder, och det är i sig ett besked.
 
+### Varifrån motståndet kommer: `tools/drag_sources.py` och `tools/energy_budget.py` (2026-12-30)
+
+Cp-bilden visar tryck, inte motstånd: trycket räknas bara i den mån ytan är vänd fram eller
+bak. TKE-bilden visar var turbulensen har hamnat, inte var den skapades. De två verktygen
+svarar på frågan direkt, från varsitt håll.
+
+| | vad | kontroll |
+|---|---|---|
+| **ytan** | CdA per kroppsdel, delat i framsida, baksida och friktion | summan mot `forceCoeffs` |
+| **luften** | förlust av totaltryck per volym, i m² CdA | förlust + rörelse ut = motståndet |
+| **vaken** | rörelsemängdsunderskott i fyra tvärsnitt | mot ytkrafterna |
+
+Kroppsdelarnas namn kommer från `build_model.py`, som skriver `regions.npz` med märkta punkter
+på ryttarens yttre yta. Namnen följer därför med oavsett nät. Luftdelen körs av `./Allenergy`
+efter `./Allsolve`; den läser den färdiga lösningen och ändrar den inte.
+
+#### Utfall på quick, 0 grader
+
+| del | base | Δ tuned |
+|---|---|---|
+| cykel (ram, styre, vevar) | 0.0481 | +0.0002 |
+| lår och underben | 0.0414 | −0.0022 |
+| bål | 0.0229 | −0.0023 |
+| hjul | 0.0224 | −0.0002 |
+| hjälm | 0.0126 | −0.0004 |
+| överarmar | 0.0125 | −0.0041 |
+| nacke | −0.0016 | +0.0025 |
+| övrigt | 0.0058 | +0.0009 |
+| **summa** | **0.1640** | **−0.0056** |
+
+Sug på bakåtvända ytor är 86 % av motståndet. 83 % av energin är förlorad redan före
+bakhjulets bakkant. Siffrorna är sista iterationen; medel över 400 ger deltat −0.0047.
+
+#### TKE går inte att använda på quick
+
+Turbulensmodellen står för 21 % av förlusten. Resten är numerisk dissipation: skjuvskikten är
+tunnare än cellerna, och uppvindsschemat bromsar flödet innan modellen hinner. Kraften och
+förlustkartan påverkas inte av hur förlusten bokförs, men k-fältet blir för lågt.
+Rapporten skriver ut andelen och varnar under 50 %.
+
+En första version ritade kartan av turbulensproduktionen och missade därmed fyra femtedelar av
+motståndet utan att det syntes i bilden. Det var budgeten som avslöjade det.
+
+#### Att läsa kartan
+
+Lodräta band vid x = 1.6 m är nätets cellbyte, inte flöde. Grå stråk i vaken är områden som
+fylls på av omblandning; där är divergensen negativ och kapas i bilden men inte i summorna.
+Vid yaw är luftdelen längs vinden, medan CdA per kroppsdel är längs färdriktningen.
+
 ## Begränsningar
 - Kroppen är byggd av ellipsoider/konvexa skal – ger rätt volym/siluett, inte veck i löst tyg
 - Ekrar är utelämnade (hjulen = fälg + däck + nav). Navet hänger fritt inuti fälgen.
