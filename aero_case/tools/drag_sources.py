@@ -151,24 +151,27 @@ def report(cases):
     if not en:
         return
     print('### Vart energin tar vägen i luften\n')
-    print('Allt i m² CdA-ekvivalent, längs vinden. Vänster sida är arbetet kroppen gör på '
-          'luften, resten är var det hamnar.\n')
-    print('| fall | motstånd (vind) | hjulens drivning | = tillfört | turbulensproduktion | '
-          'direkt viskös | rörelse kvar vid utloppet | **ej redovisat** |')
-    print('|---|---|---|---|---|---|---|---|')
+    print('Allt i m² CdA-ekvivalent, längs vinden. Förlusten är det totaltryck som försvinner; '
+          'tillsammans med rörelsen som är kvar vid utloppet ska den bli motståndet.\n')
+    print('| fall | motstånd (vind) | förlust i luften | kvar vid utloppet | slutfel | '
+          'varav turbulensmodellen | **turbulensens andel** |')
+    print('|---|---|---|---|---|---|---|')
+    low = False
     for k, c in en.items():
         e = c['energy']
-        inn = c['fx'] + c['torque']
-        parts = [float(e[x]) for x in ('turb', 'visc', 'ke_out')]
-        print(f"| {k} | {c['fx']:.4f} | {c['torque']:.4f} | {inn:.4f} | {parts[0]:.4f} | "
-              f'{parts[1]:.4f} | {parts[2]:.4f} | **{(1 - sum(parts)/inn)*100:.0f} %** |')
-    print('\n*Ej redovisat* är numerisk dissipation plus det som sker under väggfunktionen. '
-          'Kartan över förluster visar alltså bara den upplösta delen.\n')
-    print('| fall | förluster fram till bakhjulets slut (x < 0.74 m) | 0.74–2 m | bakom 2 m |')
+        loss, ke, turb = (float(e[x]) for x in ('loss', 'ke_out', 'turb'))
+        low |= turb/loss < 0.5
+        print(f"| {k} | {c['fx']:.4f} | {loss:.4f} | {ke:.4f} | "
+              f"{((loss + ke)/c['fx'] - 1)*100:+.1f} % | {turb:.4f} | **{turb/loss*100:.0f} %** |")
+    if low:
+        print('\n> ⚠ **Turbulensmodellen står för mindre än hälften av förlusten.** Resten är '
+              'numerisk dissipation: nätet är för grovt för skjuvskikten. Förlustkartan gäller '
+              'ändå, men TKE-nivån är för låg för att förklara motståndet.')
+    print('\n| fall | förlust fram till bakhjulets slut (x < 0.74 m) | 0.74–2 m | bakom 2 m |')
     print('|---|---|---|---|')
     for k, c in en.items():
         e = c['energy']
-        a, b, z = np.interp([0.74, 2.0], e['cum_x'], e['cum_phi']).tolist() + [e['cum_phi'][-1]]
+        a, b, z = np.interp([0.74, 2.0], e['cum_x'], e['cum_loss']).tolist() + [e['cum_loss'][-1]]
         print(f'| {k} | {a/z*100:.0f} % | {(b - a)/z*100:.0f} % | {(z - b)/z*100:.0f} % |')
     print('\nOberoende kontroll, motståndet ur rörelsemängdsunderskottet i vaken:\n')
     xs = next(iter(en.values()))['energy']['planes_x']
@@ -240,7 +243,7 @@ def heat(H, ex, ez, stops, hi, title, note, unit, fn, body=None):
     from scipy.ndimage import zoom
     from plot_fields import _ramp
     f, fb = fonts()
-    Z = np.clip(zoom(np.asarray(H, float).T[::-1], 5, order=1), 0, None)
+    Z = np.clip(zoom(np.asarray(H, float).T[::-1], 8, order=1), 0, None)
     # Rotskala: förlusterna spänner tre tiopotenser, och linjärt syns bara skjuvskiktets kärna.
     t = np.sqrt(np.clip(Z/hi, 0, 1))
     img = _ramp(stops, t.ravel()).reshape(Z.shape + (3,)).astype(np.uint8)
@@ -270,6 +273,13 @@ def heat(H, ex, ez, stops, hi, title, note, unit, fn, body=None):
     im.save(fn)
 
 
+def smooth(H, s=1.5):
+    """Divergensen i en enskild cell är brusig, med båda tecknen; summan över grannar är det
+    inte. 3 cm utjämning behåller summan och lämnar skjuvskikten synliga."""
+    from scipy.ndimage import gaussian_filter
+    return gaussian_filter(np.asarray(H, float), s)
+
+
 def pictures(cases, out):
     import trimesh
     from PIL import Image
@@ -277,8 +287,8 @@ def pictures(cases, out):
     from plot_wake import _ORANGE
     en = [c['energy'] for c in cases.values() if c['energy'] is not None]
     # Gemensamma gränser, annars betyder samma färg olika saker i olika fall.
-    ph = max((np.percentile(e['phi_xz'], 99.7) for e in en), default=1)
-    kh = max((np.percentile(e['k_xz'], 99.7) for e in en), default=1)
+    ph = max((np.percentile(smooth(e['loss_xz']), 99.7) for e in en), default=1)
+    kh = max((np.percentile(smooth(e['k_xz']), 99.7) for e in en), default=1)
     for name, c in cases.items():
         d = os.path.join(out, name); os.makedirs(d, exist_ok=True)
         if c['tagged']:
@@ -307,14 +317,14 @@ def pictures(cases, out):
         if e is not None:
             v = mesh.triangles_center
             pts = trimesh.sample.sample_surface(mesh, 400_000, seed=0)[0][:, [0, 2]]
-            heat(e['phi_xz'], e['ex'], e['ez'], _BLUE, ph,
+            heat(smooth(e['loss_xz']), e['ex'], e['ez'], _BLUE, ph,
                  f'Var energin förloras · {name}',
-                 ['Medelflödets förlust till turbulens och viskositet, summerad över bredden.',
-                  'Mörkt = här betalas motståndet. Rotskala.'],
+                 ['Totaltryck som försvinner ur flödet, summerat över bredden.',
+                  'Mörkt = här betalas motståndet. Grått = inget, eller fylls på av omblandning. Rotskala.'],
                  'm² CdA per m² bild', os.path.join(d, 'loss_map.png'), pts)
-            heat(e['k_xz'], e['ex'], e['ez'], _ORANGE, kh,
+            heat(smooth(e['k_xz']), e['ex'], e['ez'], _ORANGE, kh,
                  f'Var turbulensen finns (TKE) · {name}',
-                 ['k / q∞ summerad över bredden. Visar var turbulensen HAMNAR,',
+                 ['k / q∞ utöver friströmmens, summerad över bredden. Visar var turbulensen HAMNAR,',
                   'inte var den skapas: den förs nedströms. Rotskala.'],
                  'm', os.path.join(d, 'tke_map.png'), pts)
 

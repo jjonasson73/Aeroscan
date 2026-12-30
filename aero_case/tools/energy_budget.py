@@ -2,32 +2,32 @@
 """Var i luften försvinner effekten som motståndet kostar?
 
 Ytfälten säger var på kroppen kraften verkar. Det här säger var i flödet energin tar
-vägen, och det är där TKE kommer in. k i sig är ingen motståndskarta: k är hög där
-turbulens HAMNAT, alltså även långt nedströms om det som orsakade den. Det som kostar är
-överföringen från medelflödet,
+vägen. Tre storheter, alla delade med 0.5*U^3 så att de får enheten m^2, samma som CdA:
 
-    Phi = 2 (nu + nut) |S|^2        [m^2/s^3]
+  förlust     -div((p + |U|^2/2) U). Det totaltryck som försvinner i cellen, OAVSETT hur.
+              Teleskoperar: summan är exakt det som saknas mellan in- och utlopp. Kartan
+              görs av den här.
+  turbulens   2 nut |S|^2. Den del turbulensmodellen står för, alltså TKE-produktionen.
+  viskös      2 nu |S|^2.
 
-som är turbulensproduktionen plus den direkta viskösa dissipationen. Delas den med
-0.5*U^3 får varje kubikmeter luft ett bidrag i m^2, samma enhet som CdA.
+förlust - turbulens - viskös är numerisk dissipation (uppvindsschemat) plus första cellens
+väggfunktion. På quick-nätet är det merparten. Då är summan rätt men k-fältet för lågt, och
+TKE kan inte användas som förklaring. Andelen är därför måttet på om TKE går att lita på.
+
+k i sig är ingen motståndskarta ens på ett bra nät: k är hög där turbulens HAMNAT.
 
 Budgeten, i markens system (kroppen rör sig genom stillastående luft):
 
-    F_x*U + hjulens drivmoment  =  integral av Phi  +  rörelseenergi ut genom utloppet
-
-Vänsterledet kommer ur ytkrafterna, högerledet ur volymen. Skillnaden är numerisk
-dissipation (uppvindsschemat) och det väggfunktionerna döljer i första cellen. Den skrivs
-ut och ska inte förklaras bort: den är måttet på hur stor del av kartan som saknas.
+    F_x*U  =  förlust  +  rörelseenergi ut genom utloppet
 
 Dessutom rörelsemängdsbalansen i tvärsnitt bakom kroppen. Den ger motståndet en gång till,
-oberoende av ytan, och visar var i vaken underskottet ligger.
+oberoende av ytan.
 
 Vid yaw är allt här längs VINDEN (x), inte färdriktningen. CdA_x skiljer sig då från
 rapportens CdA.
 
-Körs i fallkatalogen efter `postProcess -funcs '(grad(U) writeCellVolumes
-writeCellCentres)'`, se ../Allenergy. Bara numpy, så att den går i OpenFOAM-bilden.
-Skriver energy.npz (kartor och summor).
+Körs av ../Allenergy, som skriver fälten med system/energyDict. Bara numpy, så att den går
+i OpenFOAM-bilden. Skriver energy.npz (kartor och summor).
 
   python3 tools/energy_budget.py <fallkatalog>
 """
@@ -36,7 +36,9 @@ import numpy as np
 
 NC = {'scalar': 1, 'vector': 3, 'tensor': 9}
 DX = 0.02                                   # kartornas rutor [m]
-BOX = dict(x=(-1.6, 4.4), y=(-1.1, 1.1), z=(0.0, 2.0))
+# Slutar före x = 2.5 m, där quick-nätets vakbox tar slut. Cellbytet där ger fläckar i
+# förlustkartan som är nät och inte flöde. Summorna räknas över hela domänen ändå.
+BOX = dict(x=(-1.4, 2.4), y=(-1.1, 1.1), z=(0.0, 1.8))
 PLANES = (1.0, 1.5, 2.0, 3.0)               # tvärsnitt [m], kroppen slutar vid x ~ 0.74
 HALF = 0.13                                 # halva snittjockleken: en bascell är 0.25 m
 
@@ -64,7 +66,7 @@ def load(case):
     t = max(times, key=float)
     get = lambda f: np.concatenate([read_field(os.path.join(p, t, f)) for p in procs])
     return t, {k: get(f) for k, f in dict(U='U', p='p', k='k', nut='nut', V='V', C='C',
-                                          G='grad(U)').items()}
+                                          G='gradU', D='divPtU').items()}
 
 
 def nu_uinf(case):
@@ -109,7 +111,7 @@ def main():
     P3 = 0.5*U0**3
     turb = 2*f['nut']*S2*V/P3               # m^2 CdA-ekvivalent per cell
     visc = 2*nu*S2*V/P3
-    phi = turb + visc
+    loss = -f['D']*V/P3
 
     # Det som lämnar domänen som rörelse. u' är hastigheten i markens system.
     up = U - [U0, 0, 0]
@@ -142,19 +144,23 @@ def main():
         planes.append(spread(C[s, 1], C[s, 2], h[s], d, ey, ez)/DX**2)
         pcda.append((d.sum(), d_mass))
 
-    Hphi = spread(C[:, 0], C[:, 2], h, phi, ex, ez)/DX**2          # m^2 CdA per m^2 sidovy
-    Hk = spread(C[:, 0], C[:, 2], h, k*V/q, ex, ez)/DX**2          # integral av k/q över y [m]
+    Hloss = spread(C[:, 0], C[:, 2], h, loss, ex, ez)/DX**2        # m^2 CdA per m^2 sidovy
+    Hturb = spread(C[:, 0], C[:, 2], h, turb, ex, ez)/DX**2
+    k0 = (k[i]*V[i]).sum()/V[i].sum()                              # friströmmens egen
+    Hk = spread(C[:, 0], C[:, 2], h, (k - k0)*V/q, ex, ez)/DX**2          # integral av k/q över y [m]
     # Kumulativt i x över HELA domänen, inte bara lådan.
     xc = np.linspace(xmin, xmax, 281)
-    cum = np.interp(xc, np.sort(C[:, 0]), np.cumsum(phi[np.argsort(C[:, 0])]))
+    cum = np.interp(xc, np.sort(C[:, 0]), np.cumsum(loss[np.argsort(C[:, 0])]))
 
     out = os.path.join(case, 'energy.npz')
-    np.savez_compressed(out, time=t, U0=U0, ex=ex, ey=ey, ez=ez, phi_xz=Hphi.astype('f4'),
+    np.savez_compressed(out, time=t, U0=U0, ex=ex, ey=ey, ez=ez, loss_xz=Hloss.astype('f4'),
+                        turb_xz=Hturb.astype('f4'),
                         k_xz=Hk.astype('f4'), planes_x=PLANES,
                         planes=np.array(planes, 'f4'), planes_cda=np.array(pcda),
-                        cum_x=xc, cum_phi=cum, turb=turb.sum(), visc=visc.sum(),
+                        cum_x=xc, cum_loss=cum, loss=loss.sum(), turb=turb.sum(), visc=visc.sum(),
                         ke_out=ke_out, cells=len(V))
     print(f'tid {t}, {len(V):,} celler -> {out}')
+    print(f'  total förlust        {loss.sum():.4f} m^2')
     print(f'  turbulensproduktion  {turb.sum():.4f} m^2')
     print(f'  viskös dissipation   {visc.sum():.4f} m^2')
     print(f'  rörelseenergi ut     {ke_out:.4f} m^2')

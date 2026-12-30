@@ -1,10 +1,10 @@
 #!/bin/sh
 # Körs efter Allsolve: volymfälten som tools/energy_budget.py behöver, sedan själva budgeten.
-# Ligger utanför controlDict eftersom grad(U) är nio komponenter per cell och bara behövs här.
+# Ligger utanför controlDict eftersom fälten är stora och bara behövs här.
 cd "$(dirname "$0")" || exit
 . ${WM_PROJECT_DIR:?}/bin/tools/RunFunctions
 rm -f log.postProcess
-runParallel postProcess -latestTime -funcs '(grad(U) writeCellVolumes writeCellCentres)'
+runParallel postProcess -latestTime -dict system/energyDict -fields '(U p)'
 # runParallel svaljer felkoden, sa slutraden i loggen ar kontrollen.
 tail -n 5 log.postProcess | grep -q '^End' || { tail -n 30 log.postProcess >&2; exit 1; }
 python3 tools/energy_budget.py .

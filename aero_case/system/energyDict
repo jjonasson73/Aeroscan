@@ -1,0 +1,38 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  Volymfälten som tools/energy_budget.py läser. Körs av Allenergy, efter lösaren.
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      energyDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+#include "../0/include/initialConditions"
+
+functions
+{
+    // Totaltryck minus friströmmens. Utan avdraget dränks förlusten i avrundning:
+    // friströmmens värde är stort och dess divergens ska vara exakt noll.
+    dPt
+    {
+        type        pressure;
+        libs        (fieldFunctionObjects);
+        mode        total;
+        p           p;
+        U           U;
+        rho         rhoInf;
+        rhoInf      1;
+        pRef        #eval{ -0.5*magSqr($[(vector) Uinlet]) };
+        result      dPt;
+    }
+    dPtU { type multiply; libs (fieldFunctionObjects); fields (dPt U); result dPtU; }
+    // Divergensen teleskoperar: summan över cellerna är exakt det som försvinner mellan
+    // in- och utlopp, numerisk dissipation inräknad.
+    divPtU { type div; libs (fieldFunctionObjects); field dPtU; result divPtU; }
+    gradU  { type grad; libs (fieldFunctionObjects); field U; result gradU; }
+    V      { type writeCellVolumes; libs (fieldFunctionObjects); }
+    C      { type writeCellCentres; libs (fieldFunctionObjects); }
+}
