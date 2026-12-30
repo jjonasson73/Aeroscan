@@ -1129,19 +1129,43 @@ efter `./Allsolve`; den läser den färdiga lösningen och ändrar den inte.
 | del | base | Δ tuned |
 |---|---|---|
 | cykel (ram, styre, vevar) | 0.0481 | +0.0002 |
-| lår och underben | 0.0414 | −0.0022 |
+| lår och underben | 0.0414 | −0.0023 |
 | bål | 0.0229 | −0.0023 |
 | hjul | 0.0224 | −0.0002 |
 | hjälm | 0.0126 | −0.0004 |
 | överarmar | 0.0125 | −0.0041 |
 | nacke | −0.0016 | +0.0025 |
-| övrigt | 0.0058 | +0.0009 |
+| övrigt | 0.0057 | +0.0010 |
 | **summa** | **0.1640** | **−0.0056** |
 
 Sug på bakåtvända ytor är 86 % av motståndet. 83 % av energin är förlorad redan före
 bakhjulets bakkant. Siffrorna är sista iterationen; medel över 400 ger deltat −0.0047.
 
-#### TKE går inte att använda på quick
+#### Samma sak på medium: ordningen i toppen byter plats
+
+Bara base, 0 grader, 1500 iterationer. 1.40 miljoner celler mot 0.51.
+
+| del | quick | medium | skift |
+|---|---|---|---|
+| lår och underben | 0.0414 | 0.0588 | +0.0174 |
+| cykel (ram, styre, vevar) | 0.0481 | 0.0471 | −0.0010 |
+| bål | 0.0229 | 0.0300 | +0.0071 |
+| hjul | 0.0224 | 0.0204 | −0.0020 |
+| hjälm | 0.0126 | 0.0147 | +0.0021 |
+| överarmar | 0.0125 | 0.0144 | +0.0019 |
+| nacke | −0.0016 | −0.0024 | −0.0008 |
+| övrigt | 0.0057 | 0.0094 | +0.0037 |
+| **summa** | **0.1640** | **0.1924** | **+0.0284** |
+
+Benen går om cykeln; bålen är trea på båda. Sug på baksidor är fortfarande störst, 83 %.
+Skiftet per del är upp till 0.017 m², flera gånger större än delarnas Δ tuned på quick (högst
+0.004). Delta per kroppsdel är alltså inte nätoberoende visat. Medel över 400 iterationer är
+0.1935 på medium och 0.1632 på quick.
+
+Turbulensmodellens andel stiger från 21 till 34 %. Det går åt rätt håll men räcker inte.
+Slutfelet är +0.2 % och vaksnitten ger 0.1920–0.1931.
+
+#### TKE går inte att använda på quick eller medium
 
 Turbulensmodellen står för 21 % av förlusten. Resten är numerisk dissipation: skjuvskikten är
 tunnare än cellerna, och uppvindsschemat bromsar flödet innan modellen hinner. Kraften och
@@ -1150,6 +1174,10 @@ Rapporten skriver ut andelen och varnar under 50 %.
 
 En första version ritade kartan av turbulensproduktionen och missade därmed fyra femtedelar av
 motståndet utan att det syntes i bilden. Det var budgeten som avslöjade det.
+
+Budgeten fångade också ett urvalsfel på medium: skivan vid utloppet fick en enda cell i stället
+för 280, eftersom snappy flyttar cellcentrum någon tiondels millimeter. Rättat. Rapporten varnar
+nu om budgeten eller vaksnitten inte går ihop.
 
 #### Att läsa kartan
 

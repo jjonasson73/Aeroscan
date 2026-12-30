@@ -116,15 +116,21 @@ def main():
     # Det som lämnar domänen som rörelse. u' är hastigheten i markens system.
     up = U - [U0, 0, 0]
     xmax = C[:, 0].max()
-    dx_out = 2*(xmax - np.unique(C[:, 0].round(6))[-2])/2
-    o = C[:, 0] > xmax - 0.5*dx_out
+    # Cellagret närmast randen, med tjocklek ur cellvolymen. Jämför inte x exakt:
+    # snappy flyttar cellcentrum någon tiondels millimeter även långt från kroppen.
+    o = C[:, 0] > xmax - 0.5*h.max()
+    dx_out = np.median(h[o])
     flux = (0.5*(up**2).sum(1)*U[:, 0] + p*up[:, 0])[o]*V[o]/dx_out
     ke_out = flux.sum()/P3
 
     # Rörelsemängd. Referensen är inloppet: trycket där är inte noll (zeroGradient).
     xmin = C[:, 0].min()
-    i = C[:, 0] < xmin + 0.5*dx_out
-    area = V[i].sum()/dx_out
+    i = C[:, 0] < xmin + 0.5*h.max()
+    area = V[i].sum()/np.median(h[i])
+    a_out = V[o].sum()/dx_out
+    if abs(a_out/area - 1) > 0.02:
+        raise SystemExit(f'in- och utloppsskivan har olika area ({area:.3f} och {a_out:.3f} m^2): '
+                         'cellagret vid randen är fel utvalt')
     p_in = (p[i]*V[i]).sum()/V[i].sum()
     q = 0.5*U0**2
     ex, ey, ez = edges('x'), edges('y'), edges('z')

@@ -157,12 +157,20 @@ def report(cases):
           'varav turbulensmodellen | **turbulensens andel** |')
     print('|---|---|---|---|---|---|---|')
     low = False
+    open_ = []
     for k, c in en.items():
         e = c['energy']
         loss, ke, turb = (float(e[x]) for x in ('loss', 'ke_out', 'turb'))
         low |= turb/loss < 0.5
+        # Slutfel ELLER ett vaksnitt som inte ger samma kraft: då är efterbehandlingen fel.
+        pl = e['planes_cda'][:, 0]
+        if abs((loss + ke)/c['fx'] - 1) > 0.02 or np.abs(pl/c['fx'] - 1).max() > 0.05:
+            open_.append(k)
         print(f"| {k} | {c['fx']:.4f} | {loss:.4f} | {ke:.4f} | "
               f"{((loss + ke)/c['fx'] - 1)*100:+.1f} % | {turb:.4f} | **{turb/loss*100:.0f} %** |")
+    if open_:
+        print(f'\n> ⚠ **Budgeten går inte ihop för {", ".join(open_)}.** Lita inte på luftdelen '
+              'där. Ytdelen ovan påverkas inte.')
     if low:
         print('\n> ⚠ **Turbulensmodellen står för mindre än hälften av förlusten.** Resten är '
               'numerisk dissipation: nätet är för grovt för skjuvskikten. Förlustkartan gäller '
