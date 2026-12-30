@@ -123,12 +123,22 @@ jobs:
           bash Allsolve
           echo "--- lösare ---"; tail -n 6 log.simpleFoam || true
 
+      # Var i luften energin förloras. continue-on-error: budgeten är en förklaring av
+      # CdA, och får inte kosta en färdig lösning om den faller.
+      - name: Energy budget
+        continue-on-error: true
+        run: |
+          set +eu; source "$OF_BASHRC"; set -e
+          export OMPI_MCA_rmaps_base_oversubscribe=1
+          bash Allenergy
+
       - name: Collect
         if: always()
         run: |
           mkdir -p out
           cp -r postProcessing/CdA_* out/ 2>/dev/null || true
           cp model_info.json out/ 2>/dev/null || true
+          cp regions.npz energy.npz out/ 2>/dev/null || true
           cp log.* out/ 2>/dev/null || true
           # Ytfält och symmetrisnitt. VTK:n är ascii och komprimerar ca 5x, så den åker
           # med som tar-gz i stället för råa filer.
@@ -181,6 +191,9 @@ jobs:
             # i git, och de gar att lasa via API:et. Faller den ska rapporten anda sta kvar.
             python3 tools/field_report.py results --uinf "${{ inputs.speed }}" \
               || echo '*Faltuppdelningen misslyckades - se loggen.*'
+            echo
+            python3 tools/drag_sources.py results --uinf "${{ inputs.speed }}" \
+              || echo '*Motstandskallorna misslyckades - se loggen.*'
           } | tee body.md >> "$GITHUB_STEP_SUMMARY"
           # Samma text till loggen, eftersom sammanfattningen inte gar att lasa via API:et.
           cat body.md

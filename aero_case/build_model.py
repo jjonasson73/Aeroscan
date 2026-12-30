@@ -111,7 +111,7 @@ def cyl_y(c, r, h, sec=64):
     m.apply_transform(R(np.pi/2, [1, 0, 0])); m.apply_translation(c); return m
 def revolve_y(profile, center, seg=180):
     cs = m3d.CrossSection([np.asarray(profile, float)])
-    mf = m3d.Manifold.revolve(cs, circular_segments=seg)   # axis = z
+    mf = m3d.Manifold.revolve(cs, seg)   # axis = z
     msh = mf.to_mesh()
     m = trimesh.Trimesh(msh.vert_properties[:, :3], msh.tri_verts)
     m.apply_transform(R(np.pi/2, [1, 0, 0])); m.apply_translation(center); return m
@@ -205,6 +205,30 @@ def bike(pose):
     return union(parts), pedR, pedL
 
 # ---------- rider ----------
+RIDER_PARTS = []      # [(namn, mesh)] från senaste rider()-anropet, före unionen
+
+
+def region_samples(parts, n=4000, tol=0.5):
+    """Punkter på ryttarens YTTRE yta, märkta med vilken kroppsdel de sitter på.
+
+    Unionen kastar bort vilken del en yta kom från, och snappyHexMesh gör om trianglarna
+    helt. Närmaste märkta punkt ger tillbaka namnet på vilken ytcell som helst, oavsett
+    nätnivå. Punkter som ligger inuti en annan del är inte yta och tas bort, annars skulle
+    bålens insida kunna göra anspråk på nacken. Alla delar är konvexa, så testet är exakt.
+    """
+    from scipy.spatial import ConvexHull
+    eqs = [ConvexHull(m.vertices).equations for _, m in parts]
+    names = sorted({k for k, _ in parts})
+    pts, lab = [], []
+    for i, (name, m) in enumerate(parts):
+        p, _ = trimesh.sample.sample_surface(m, n, seed=0)
+        for j, e in enumerate(eqs):
+            if j != i and len(p):
+                p = p[(p @ e[:, :3].T + e[:, 3]).max(axis=1) > -tol]
+        pts.append(p); lab.append(np.full(len(p), names.index(name), np.uint8))
+    return np.vstack(pts), np.concatenate(lab), names
+
+
 def rider(pose, g=1.0):
     """Build the rider from a solved Pose. `g` scales every body girth (not length):
     union volume goes roughly as g^2, which is what the mass calibration solves on.
@@ -273,10 +297,15 @@ def rider(pose, g=1.0):
                 ellipsoid(sh + [0, -120*g, -10], [70, 55*g, 55*g]))
     body = [torso, head, neck, trap, ellipsoid(hands + [-15, 0, -5], [65, 55*g, 55*g])]
     kit = [helmet]
+    # Namn i samma ordning som body/kit fylls på. +y är ryttarens vänstra sida här, före
+    # vridningen till exportsystemet.
+    names, kit_names = ['bål', 'huvud', 'nacke', 'nacke', 'händer'], ['hjälm']
     for s_ in (1, -1):
         e = el + [0, s_*85, 0]
         body += [limb(sh + [0, s_*135, 0], e, 55*g, 46*g),                     # upper arm
                  limb(e, hands + [-60, s_*32, -10], 44*g, 33*g)]               # forearm
+        side = 'v' if s_ > 0 else 'h'
+        names += [f'överarm {side}', f'underarm {side}']
     # legs: feet on the pedals, knee from 2-link IK on the stature-derived segments
     for ped, s_ in ((pose.pedal_R, -1), (pose.pedal_L, 1)):
         hj, kn, ank = pose.leg(ped, s_, ANKLE_OFFSET)
@@ -295,8 +324,12 @@ def rider(pose, g=1.0):
                  limb(kn + u*0.15*shank + back*26, kn + u*0.60*shank + back*16,
                       46*g, 34*g)]                                             # calf
         kit.append(ellipsoid(ped + [15, s_*120, 38], [140, 52, 48]))           # shoe
+        side = 'v' if s_ > 0 else 'h'
+        names += [f'lår {side}', f'underben {side}', f'underben {side}']
+        kit_names.append(f'sko {side}')
         if s_ == -1:
             kneeR = kn
+    RIDER_PARTS[:] = list(zip(names + kit_names, body + kit, strict=True))
     return union(body + kit), kneeR, union(body)
 
 
@@ -354,6 +387,12 @@ from shapely.ops import unary_union
 tris = full.vertices[full.faces][:, :, 1:]
 polys = [Polygon(t) for t in tris if Polygon(t).area > 1e-10]
 proj = unary_union(polys).intersection(box(-10, 0, 10, 10))
+
+# Kroppsdelarnas märkning, i samma system som STL:erna. tools/drag_sources.py läser den.
+_pts, _lab, _names = region_samples(RIDER_PARTS)
+_pts = trimesh.transform_points(_pts + [0, 0, -SINK], T)*1e-3
+np.savez_compressed(HERE / 'regions.npz', points=_pts.astype(np.float32), label=_lab,
+                    names=np.array(_names))
 
 body.apply_translation([0, 0, -SINK]); body.apply_transform(T); body.apply_scale(1e-3)
 rider_vol = body.volume                           # body only: no helmet, no shoes

@@ -21,9 +21,17 @@ import argparse, glob, json, os, re, shutil, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # Bilder per fall. Fullständiga uppsättningen (cp_top, tau_mag_side) ligger i
-# körningens artefakt i 30 dagar; här tas de tre som faktiskt läses. tau_x före
+# körningens artefakt i 30 dagar; här tas de som faktiskt läses. tau_x före
 # tau_mag eftersom tecknet visar separationslinjen, vilket magnituden inte gör.
-KEEP = [('cp_side.png', 'Cp, sidvy', 'Rött är övertryck, blått sug, grått noll.'),
+KEEP = [('drag_parts.png', 'Motstånd per kroppsdel',
+         'Blått är tryck på framsidan, orange sug på baksidan, grönt friktion.'),
+        ('drag_local.png', 'Var på ytan det bromsar',
+         'Rött bromsar, blått drar framåt. Från sidan, framifrån och bakifrån.'),
+        ('loss_map.png', 'Var energin förloras i luften',
+         'Medelflödets förlust till turbulens och viskositet, summerad över bredden.'),
+        ('tke_map.png', 'Var turbulensen finns (TKE)',
+         'Summerad över bredden. Visar var turbulensen hamnar, inte var den skapas.'),
+        ('cp_side.png', 'Cp, sidvy', 'Rött är övertryck, blått sug, grått noll.'),
         ('tau_x_side.png', 'Väggskjuvning tau_w,x',
          'Blått är BACKSTRÖMNING, alltså avlöst flöde. Det gråa bandet är separationslinjen.'),
         ('wake.png', 'Vaken i symmetrisnittet',
@@ -93,6 +101,12 @@ def build(a):
     body = open(a.body, encoding='utf-8').read() if a.body else ''
     cases = sorted(d for d in glob.glob(os.path.join(a.results, '*')) if os.path.isdir(d))
     made, total, had_data, failed = {}, 0, 0, False
+    # Alla fall i ett anrop: färggränserna ska vara gemensamma mellan dem.
+    r = subprocess.run([sys.executable, 'tools/drag_sources.py', os.path.abspath(a.results),
+                        '--uinf', str(a.uinf), '--png', os.path.abspath(a.out)],
+                       cwd=HERE + '/..', capture_output=True, text=True)
+    if r.returncode:
+        print(f'drag_sources föll:\n{r.stderr[-800:]}', file=sys.stderr)
     for d in cases:
         case = os.path.basename(d)
         # field_report har redan packat upp fields.tar.gz i fallets katalog. Finns
@@ -158,7 +172,7 @@ def build(a):
         f.write('\n\n---\n\n## Bilder\n\n')
         f.write('Rå VTK för ParaView ligger i körningens artefakter i 30 dagar. '
                 'Den fullständiga bilduppsättningen (topvy, skjuvningsmagnitud) '
-                'finns där; nedan är de tre som faktiskt läses.\n')
+                'finns där; nedan är de som faktiskt läses.\n')
         for case in sorted(made):
             f.write(f'\n### {case}\n')
             for fn, title, note in made[case]:
