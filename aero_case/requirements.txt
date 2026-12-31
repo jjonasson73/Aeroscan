@@ -3,7 +3,9 @@
 numpy>=1.24
 scipy>=1.10
 trimesh>=4.0
-manifold3d>=2.3
+# Last version: revolve() och trianguleringen skiljer mellan versioner. Hoj medvetet, och
+# jamfor geometrin efterat.
+manifold3d==4.0.0
 shapely>=2.0
 pillow>=10.0
 # trimesh imports networkx lazily for several graph operations
