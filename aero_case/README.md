@@ -1143,7 +1143,7 @@ bakhjulets bakkant. Siffrorna är sista iterationen; medel över 400 ger deltat 
 
 #### Samma sak på medium: ordningen i toppen byter plats
 
-Bara base, 0 grader, 1500 iterationer. 1.40 miljoner celler mot 0.51.
+Base, 0 grader, 1500 iterationer. 1.40 miljoner celler mot 0.51.
 
 | del | quick | medium | skift |
 |---|---|---|---|
@@ -1164,6 +1164,32 @@ Skiftet per del är upp till 0.017 m², flera gånger större än delarnas Δ tu
 
 Turbulensmodellens andel stiger från 21 till 34 %. Det går åt rätt håll men räcker inte.
 Slutfelet är +0.2 % och vaksnitten ger 0.1920–0.1931.
+
+#### Δ tuned per kroppsdel, quick mot medium (2026-12-31)
+
+| del | quick | medium |
+|---|---|---|
+| bål | −0.0023 | −0.0046 |
+| överarmar | −0.0041 | −0.0037 |
+| nacke | +0.0025 | +0.0015 |
+| hjälm | −0.0004 | −0.0014 |
+| lår och underben | **−0.0023** | **+0.0052** |
+| cykel (ram, styre, vevar) | +0.0002 | +0.0006 |
+| hjul | −0.0002 | −0.0004 |
+| övrigt | +0.0010 | +0.0006 |
+| **summa, sista iterationen** | **−0.0056** | **−0.0021** |
+| **medel över 400 iterationer** | **−0.0047** | **−0.0035** |
+
+Bål, överarmar och nacke har samma tecken på båda näten. Benen byter tecken. Tabellen är en
+ögonblicksbild, och på medium svänger totalen ± 0.0011 (base) och ± 0.0013 (tuned), så
+ögonblicksbildens summa ligger 0.0014 från medlet. Delar under ungefär 0.002 säger ingenting,
+och även benens +0.0052 är osäkert. För ett säkrare svar per del måste yttrycket medelvärdesbildas
+över iterationerna; det görs inte i dag.
+
+−0.0035 är lägre än tidigare medium-körningar vid 0° (−0.0045 till −0.0087), men skillnaden mot de
+lägsta ryms i felstapeln ±0.0017 för ett delta.
+
+Budgeten för tuned stänger på −1.2 % och turbulensmodellens andel är 37 %.
 
 #### TKE går inte att använda på quick eller medium
 
